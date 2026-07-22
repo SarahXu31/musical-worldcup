@@ -52,6 +52,7 @@
   /* ============ 撤销栈（runtime，仅本次会话生效） ============ */
   const undoStack = [];
   let koChoosing = false;
+  let transitionTimer = null;
   const pushUndo = state => {
     undoStack.push(JSON.stringify(state));
     if (undoStack.length > 100) undoStack.shift();
@@ -383,6 +384,10 @@
   /* ============ 淘汰赛 ============ */
   function renderKO(state) {
     koChoosing = false;
+    if (transitionTimer) {
+      clearTimeout(transitionTimer);
+      transitionTimer = null;
+    }
     const pool = D.pools[state.pool];
     const roundIdx = state.r;
     const roundMatches = state.rounds && state.rounds[roundIdx];
@@ -401,6 +406,11 @@
     APP.appendChild(topBar(pool.name, state));
 
     if (!roundMatches || !orderArr || realMatchIdx == null || !m || m.a == null || m.b == null || !pool.shows[m.a] || !pool.shows[m.b]) {
+      const recovered = recoverMissingKOMatch(state, roundIdx, realMatchIdx, m);
+      if (recovered) {
+        saveState(state);
+        return renderKO(state);
+      }
       return renderKOError(state, {
         roundIdx,
         mi: state.mi,
@@ -426,6 +436,29 @@
         buildMatchCard(b, () => chooseKO(state, realMatchIdx, m.b))
       )
     ));
+  }
+
+  function recoverMissingKOMatch(state, roundIdx, realMatchIdx, match) {
+    if (roundIdx <= 0 || realMatchIdx == null || !match) return false;
+    const missingSlot = match.a == null ? 'a' : (match.b == null ? 'b' : null);
+    if (!missingSlot) return false;
+    const sourceRealIdx = realMatchIdx * 2 + (missingSlot === 'a' ? 0 : 1);
+    const prevOrder = state.displayOrder && state.displayOrder[roundIdx - 1];
+    const prevMi = prevOrder ? prevOrder.indexOf(sourceRealIdx) : -1;
+    if (prevMi < 0) return false;
+    console.warn('[MusicCup] Recover missing KO match by rewinding:', {
+      fromRound: roundIdx,
+      fromRealMatchIdx: realMatchIdx,
+      missingSlot,
+      toRound: roundIdx - 1,
+      toMi: prevMi,
+      toRealMatchIdx: sourceRealIdx
+    });
+    state.r = roundIdx - 1;
+    state.mi = prevMi;
+    const source = state.rounds[state.r] && state.rounds[state.r][sourceRealIdx];
+    if (source) source.winner = null;
+    return true;
   }
 
   function renderKOError(state, detail) {
@@ -461,10 +494,16 @@
   }
 
   function chooseKO(state, realMatchIdx, winnerIdx) {
-    if (koChoosing) return;
+    if (koChoosing) {
+      console.warn('[MusicCup] ignored duplicate choose', state.r, state.mi, realMatchIdx, winnerIdx);
+      return;
+    }
     koChoosing = true;
-    const round = state.rounds[state.r];
+    const currentRoundIdx = state.r;
+    const currentMi = state.mi;
+    const round = state.rounds[currentRoundIdx];
     const m = round[realMatchIdx];
+    console.log('[MusicCup] choose', currentRoundIdx, currentMi, realMatchIdx, winnerIdx);
     if (!m || m.a == null || m.b == null || (winnerIdx !== m.a && winnerIdx !== m.b)) {
       koChoosing = false;
       return renderKOError(state, {
@@ -477,6 +516,21 @@
     }
     pushUndo(state);
     m.winner = winnerIdx;
+
+    // --- 同步状态更新 ---
+    if (currentRoundIdx + 1 < state.rounds.length) {
+      const nextIdx = Math.floor(realMatchIdx / 2);
+      const nextSlot = realMatchIdx % 2 === 0 ? 'a' : 'b';
+      state.rounds[currentRoundIdx + 1][nextIdx][nextSlot] = winnerIdx;
+      console.log(`[MusicCup] propagate winner to R${currentRoundIdx+1} Match${nextIdx} Slot ${nextSlot}`);
+    }
+    state.mi++;
+    if (state.mi >= round.length) {
+      state.r++;
+      state.mi = 0;
+    }
+    saveState(state);
+
     // 视觉反馈
     const cards = $$('.match__card');
     const pool = D.pools[state.pool];
@@ -484,19 +538,10 @@
       const t = $('.title', c).textContent;
       if (t === pool.shows[winnerIdx].title) c.classList.add('chosen');
     });
-    setTimeout(() => {
-      // 写入下一轮的对应槽
-      if (state.r + 1 < state.rounds.length) {
-        const nextIdx = Math.floor(realMatchIdx / 2);
-        const nextSlot = realMatchIdx % 2 === 0 ? 'a' : 'b';
-        state.rounds[state.r + 1][nextIdx][nextSlot] = winnerIdx;
-      }
-      state.mi++;
-      if (state.mi >= round.length) {
-        state.r++;
-        state.mi = 0;
-      }
-      saveState(state);
+
+    if (transitionTimer) clearTimeout(transitionTimer);
+    transitionTimer = setTimeout(() => {
+      transitionTimer = null;
       if (state.r >= state.rounds.length) {
         state.stage = 'done';
         saveState(state);
