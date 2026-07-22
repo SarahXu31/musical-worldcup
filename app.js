@@ -79,7 +79,7 @@
   };
 
   /* ============ 状态 ============ */
-  const STORE_KEY = 'mc_v4_state';
+  const STORE_KEY = 'mc_v4b_state';
   const loadState = () => {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY));
