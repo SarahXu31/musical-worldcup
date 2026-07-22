@@ -437,19 +437,17 @@ img, svg { display: block; max-width: 100%; }
   font-size: 10px;
   fill: var(--muted);
 }
-.bracket-svg .cell.win text { fill: var(--ink); }
-.bracket-svg .cell.path text { fill: var(--accent); }
+.bracket-svg .cell.win text { fill: var(--accent); font-weight: 700; }
 .bracket-svg .cell rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
-.bracket-svg .cell.win rect { stroke: var(--line-2); }
-.bracket-svg .cell.path rect { stroke: var(--accent); }
+.bracket-svg .cell.win rect { fill: #FFF5F5; stroke: var(--accent); stroke-width: 1.5; }
 .bracket-svg .link { stroke: var(--line); stroke-width: 1; fill: none; }
-.bracket-svg .link.path { stroke: var(--accent); stroke-width: 1.5; }
+.bracket-svg .link.win { stroke: var(--accent); stroke-width: 1.5; }
 .bracket-svg .champ-badge text {
   font-family: var(--serif);
-  fill: var(--accent);
-  font-weight: 500;
+  fill: #fff;
+  font-weight: 700;
 }
-.bracket-svg .champ-badge rect { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; }
+.bracket-svg .champ-badge rect { fill: var(--accent); stroke: var(--accent); stroke-width: 1.5; }
 
 /* ============ 分享容器 ============ */
 .share-stage {

@@ -580,15 +580,6 @@
   /* ============ SVG Bracket（32 强适配） ============ */
   function renderBracket(state) {
     const pool = D.pools[state.pool];
-    const champIdx = state.rounds[state.rounds.length-1][0].winner;
-    const champPath = new Set();
-    if (champIdx != null) {
-      state.rounds.forEach(r => r.forEach(m => {
-        if ((m.a === champIdx || m.b === champIdx) && m.winner != null) {
-          champPath.add(m.a); champPath.add(m.b);
-        }
-      }));
-    }
 
     const CARD_W = 140;
     const CARD_H = 28;
@@ -619,9 +610,9 @@
     const finalMatch = state.rounds[state.rounds.length - 1][0];
 
     const g = svg('g', {});
-    drawSide(g, 'L', leftMatches, yByRound, pool, champPath, 0, CARD_W, CARD_H, COL_W);
-    drawSide(g, 'R', rightMatches, yByRound, pool, champPath, sideW + centerW, CARD_W, CARD_H, COL_W);
-    drawCenter(g, finalMatch, pool, champPath, sideW, totalH/2, centerW);
+    drawSide(g, 'L', leftMatches, yByRound, pool, 0, CARD_W, CARD_H, COL_W);
+    drawSide(g, 'R', rightMatches, yByRound, pool, sideW + centerW, CARD_W, CARD_H, COL_W);
+    drawCenter(g, finalMatch, pool, sideW, totalH/2, centerW);
 
     const svgEl = svg('svg', {
       class: 'bracket-svg',
@@ -635,7 +626,7 @@
     );
   }
 
-  function drawSide(g, side, matches, yByRound, pool, champPath, xOffset, CARD_W, CARD_H, COL_W) {
+  function drawSide(g, side, matches, yByRound, pool, xOffset, CARD_W, CARD_H, COL_W) {
     const leafPairs = matches[0]; // 8 场
     const leaves = [];
     leafPairs.forEach(m => { leaves.push(m.a); leaves.push(m.b); });
@@ -650,8 +641,7 @@
       const cx = colX(0);
       const cy = yByRound[0][i];
       const winning = matches[0][Math.floor(i/2)] && matches[0][Math.floor(i/2)].winner === idx;
-      const isPath = idx != null && champPath.has(idx);
-      drawCell(g, cx, cy, CARD_W, CARD_H, idx == null ? '' : (pool.shows[idx]?.title || ''), winning ? 'win' : '', isPath);
+      drawCell(g, cx, cy, CARD_W, CARD_H, idx == null ? '' : (pool.shows[idx]?.title || ''), winning ? 'win' : '');
     });
 
     for (let col=1; col<=sideRounds-1; col++) {
@@ -662,8 +652,7 @@
         const wi = m.winner;
         const label = wi == null ? '' : (pool.shows[wi]?.title || '');
         const isWin = wi != null;
-        const isPath = wi != null && champPath.has(wi);
-        drawCell(g, cx, cy, CARD_W, CARD_H, label, isWin ? 'win' : '', isPath);
+        drawCell(g, cx, cy, CARD_W, CARD_H, label, isWin ? 'win' : '');
       });
     }
 
@@ -682,16 +671,16 @@
         const pathA = `M ${startX_A} ${yA} L ${midX} ${yA} L ${midX} ${yP} L ${endX} ${yP}`;
         const pathB = `M ${startX_B} ${yB} L ${midX} ${yB} L ${midX} ${yP}`;
         const winnerIdx = m.winner;
-        const wOnPath = winnerIdx != null && champPath.has(winnerIdx);
-        const winIsA = m.a === winnerIdx;
-        g.appendChild(svg('path', { class: 'link' + (wOnPath && winIsA ? ' path':''), d: pathA }));
-        g.appendChild(svg('path', { class: 'link' + (wOnPath && !winIsA ? ' path':''), d: pathB }));
+        const winIsA = winnerIdx != null && m.a === winnerIdx;
+        const winIsB = winnerIdx != null && m.b === winnerIdx;
+        g.appendChild(svg('path', { class: 'link' + (winIsA ? ' win':''), d: pathA }));
+        g.appendChild(svg('path', { class: 'link' + (winIsB ? ' win':''), d: pathB }));
       });
     }
   }
 
-  function drawCell(parent, x, y, w, h, label, cls, isPath) {
-    const g = svg('g', { class: 'cell ' + (cls||'') + (isPath?' path':''), transform:`translate(${x}, ${y - h/2})` });
+  function drawCell(parent, x, y, w, h, label, cls) {
+    const g = svg('g', { class: 'cell ' + (cls||''), transform:`translate(${x}, ${y - h/2})` });
     g.appendChild(svg('rect', { x:0, y:0, width:w, height:h, rx:2 }));
     const short = clip(label, 14);
     const t = svg('text', { x: 8, y: h/2 + 4 });
@@ -712,7 +701,7 @@
     return out;
   }
 
-  function drawCenter(g, finalMatch, pool, champPath, xOffset, cy, w) {
+  function drawCenter(g, finalMatch, pool, xOffset, cy, w) {
     const champIdx = finalMatch.winner;
     const champTitle = champIdx != null ? pool.shows[champIdx].title : '';
     const bx = xOffset + 20;
