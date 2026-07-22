@@ -51,6 +51,7 @@
 
   /* ============ 撤销栈（runtime，仅本次会话生效） ============ */
   const undoStack = [];
+  let koChoosing = false;
   const pushUndo = state => {
     undoStack.push(JSON.stringify(state));
     if (undoStack.length > 100) undoStack.shift();
@@ -315,12 +316,13 @@
 
   /* ============ 淘汰赛 ============ */
   function renderKO(state) {
+    koChoosing = false;
     const pool = D.pools[state.pool];
     const roundIdx = state.r;
-    const roundMatches = state.rounds[roundIdx];
-    const orderArr = state.displayOrder[roundIdx];
-    const realMatchIdx = orderArr[state.mi];
-    const m = roundMatches[realMatchIdx];
+    const roundMatches = state.rounds && state.rounds[roundIdx];
+    const orderArr = state.displayOrder && state.displayOrder[roundIdx];
+    const realMatchIdx = orderArr && orderArr[state.mi];
+    const m = roundMatches && roundMatches[realMatchIdx];
 
     // 计算总进度
     const totalMatchesAll = state.rounds.reduce((s,r)=>s+r.length, 0);
@@ -331,6 +333,16 @@
 
     APP.innerHTML = '';
     APP.appendChild(topBar(pool.name, state));
+
+    if (!roundMatches || !orderArr || realMatchIdx == null || !m || m.a == null || m.b == null || !pool.shows[m.a] || !pool.shows[m.b]) {
+      return renderKOError(state, {
+        roundIdx,
+        mi: state.mi,
+        realMatchIdx,
+        match: m || null,
+        reason: '淘汰赛对阵数据缺失，可能是上一次点击被重复触发导致某场比赛被跳过。'
+      });
+    }
 
     const a = pool.shows[m.a];
     const b = pool.shows[m.b];
@@ -350,6 +362,32 @@
     ));
   }
 
+  function renderKOError(state, detail) {
+    const pool = D.pools[state.pool];
+    console.error('[MusicCup] KO render failed:', { state, detail });
+    APP.appendChild(el('div', {class:'match'},
+      el('div', {class:'match__meta'},
+        el('div', {class:'match__round'}, '对阵数据异常'),
+        el('div', {class:'match__prog'}, `轮次：${KO_NAMES[detail.roundIdx] || detail.roundIdx} · 当前场次：${detail.mi + 1} · 实际场次：${detail.realMatchIdx}`)
+      ),
+      el('div', {class:'group-hint'}, detail.reason),
+      el('div', {class:'result__actions'},
+        undoStack.length ? el('button', {class:'btn btn-outline', onclick: doUndo}, '← 返回上一步') : null,
+        el('button', {class:'btn btn-primary', onclick: () => {
+          if (confirm('重置进度并重新开始本赛区？当前记录会清空。')) {
+            const poolKey = state.pool;
+            clearState();
+            location.hash = '';
+            setTimeout(() => location.hash = 'pool/' + poolKey, 30);
+          }
+        }}, '重置进度')
+      ),
+      el('pre', {style:{whiteSpace:'pre-wrap', marginTop:'16px', fontSize:'12px', opacity:'0.65'}},
+        JSON.stringify({ pool: pool && pool.name, detail }, null, 2)
+      )
+    ));
+  }
+
   function buildMatchCard(show, onclick) {
     return el('div', {class:'match__card', onclick},
       el('div', {class:'title'}, show.title)
@@ -357,8 +395,20 @@
   }
 
   function chooseKO(state, realMatchIdx, winnerIdx) {
+    if (koChoosing) return;
+    koChoosing = true;
     const round = state.rounds[state.r];
     const m = round[realMatchIdx];
+    if (!m || m.a == null || m.b == null || (winnerIdx !== m.a && winnerIdx !== m.b)) {
+      koChoosing = false;
+      return renderKOError(state, {
+        roundIdx: state.r,
+        mi: state.mi,
+        realMatchIdx,
+        match: m || null,
+        reason: '选择的淘汰赛对阵数据异常。'
+      });
+    }
     pushUndo(state);
     m.winner = winnerIdx;
     // 视觉反馈
