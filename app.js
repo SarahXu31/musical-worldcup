@@ -205,7 +205,8 @@
   /* ============ 池子入口 ============ */
   function renderPool(key) {
     let state = loadState();
-    if (!state || state.pool !== key) {
+    if (!state || state.pool !== key || !isValidStateForPool(state, key)) {
+      if (state) console.warn('[MusicCup] Invalid saved state, starting a new game:', state);
       state = newGame(key);
       saveState(state);
     }
@@ -216,6 +217,51 @@
       return renderKO(state);
     }
     renderHome();
+  }
+
+  function isValidIndex(pool, idx) {
+    return Number.isInteger(idx) && idx >= 0 && idx < pool.shows.length;
+  }
+
+  function isValidStateForPool(state, key) {
+    const pool = D.pools[key];
+    if (!pool || !state || state.pool !== key) return false;
+    if (state.stage === 'group') {
+      if (!Array.isArray(state.groups) || state.groups.length !== 16) return false;
+      if (!Number.isInteger(state.gi) || state.gi < 0 || state.gi >= state.groups.length) return false;
+      const group = state.groups[state.gi];
+      return Array.isArray(group) && group.length === 4 && group.every(idx => isValidIndex(pool, idx));
+    }
+    if (state.stage === 'ko') {
+      return Array.isArray(state.rounds) && Array.isArray(state.displayOrder) && Number.isInteger(state.r) && Number.isInteger(state.mi);
+    }
+    if (state.stage === 'done') {
+      return Array.isArray(state.rounds) && state.rounds.length > 0;
+    }
+    return false;
+  }
+
+  function renderGroupError(state, detail) {
+    const pool = D.pools[state.pool];
+    console.error('[MusicCup] Group render failed:', { state, detail });
+    APP.appendChild(el('div', {class:'match'},
+      el('div', {class:'match__meta'},
+        el('div', {class:'match__round'}, '小组赛数据异常'),
+        el('div', {class:'match__prog'}, `当前组：${(state.gi || 0) + 1}`)
+      ),
+      el('div', {class:'group-hint'}, detail.reason),
+      el('div', {class:'result__actions'},
+        el('button', {class:'btn btn-primary', onclick: () => {
+          const poolKey = state.pool;
+          clearState();
+          location.hash = '';
+          setTimeout(() => location.hash = 'pool/' + poolKey, 30);
+        }}, '重置进度')
+      ),
+      el('pre', {style:{whiteSpace:'pre-wrap', marginTop:'16px', fontSize:'12px', opacity:'0.65'}},
+        JSON.stringify({ pool: pool && pool.name, detail }, null, 2)
+      )
+    ));
   }
 
   function topBar(title, state) {
@@ -245,9 +291,29 @@
     APP.innerHTML = '';
     APP.appendChild(topBar(pool.name, state));
 
+    if (!group || !Array.isArray(group) || group.length !== 4) {
+      return renderGroupError(state, {
+        gi: state.gi,
+        group: group || null,
+        reason: '小组赛剧目数据丢失或格式错误。'
+      });
+    }
+
     // 组内 4 部剧，随机展示顺序
     const displayIdx = shuffle(group.map((_,i)=>i));  // 0..3 打乱
-    const shows = displayIdx.map(i => ({ realIdx: group[i], show: pool.shows[group[i]] }));
+    const shows = displayIdx.map(i => {
+      const realIdx = group[i];
+      const s = pool.shows[realIdx];
+      return { realIdx, show: s };
+    });
+
+    if (shows.some(s => !s.show)) {
+      return renderGroupError(state, {
+        gi: state.gi,
+        group,
+        reason: '小组赛剧目数据在池中不存在，请重置进度。'
+      });
+    }
 
     const selected = new Set();
     let locked = false;
